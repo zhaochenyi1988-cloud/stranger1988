@@ -130,5 +130,12 @@ jobs:
           $names = @('windows-install.json','desktop-windows-tests.json','before-reinstall.json','after-reinstall.json','desktop051.png','windows-console.log')
           foreach ($name in $names) {
             $file = Join-Path $root $name
-            if (Test-Path $file) { gh release upload $env:RELEASE_TAG $file --repo $env:REPOSITORY --clobber }
+            if (Test-Path $file) {
+              $stem = [IO.Path]::GetFileNameWithoutExtension($name)
+              $ext = [IO.Path]::GetExtension($name)
+              $unique = Join-Path $env:RUNNER_TEMP ($stem + '-run-' + $env:GITHUB_RUN_ID + $ext)
+              Copy-Item $file $unique
+              gh release upload $env:RELEASE_TAG $unique --repo $env:REPOSITORY
+              if ($LASTEXITCODE -ne 0) { throw ('Report upload failed: ' + $name) }
+            }
           }
