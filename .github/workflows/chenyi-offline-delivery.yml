@@ -1,5 +1,8 @@
 name: Chenyi interface update delivery
 on:
+  push:
+    branches: [codex/chenyi-v051-offline-delivery]
+    paths: [.github/workflows/chenyi-offline-delivery.yml]
   workflow_dispatch:
 permissions:
   contents: write
@@ -33,11 +36,11 @@ jobs:
               for b in iter(lambda:f.read(1024*1024),b''):h.update(b)
             assert h.hexdigest()==sha, 'Transfer SHA-256 differs'
           manifest_file=root/'manifest.json'
-          download(804938267,manifest_file,4022,'1400ebe15a828c32261e4cbc421543a3738fc8105d24dd2ae51e7c1f3813ed4b')
+          download(804962647,manifest_file,4022,'9d27c439c8c58964917b06ed7de1e92e06499c29b6736aab3eef8585f2e6d3d1')
           m=json.loads(manifest_file.read_text())
           assert m['format']=='chenyi-offline-transfer' and m['version']==1
-          assert m['releaseId']==461634944 and m['bytes']==146397370
-          assert m['sha256']=='5e851561c0e9cff425ae92275e9b022c543925448bd5ddd288e29d19005a2cd3'
+          assert m['releaseId']==461634944 and m['bytes']==146397361
+          assert m['sha256']=='7efd0bbfeae83b6659c13acbd85cc0e10e0df1faada5bcd50624432b5785783a'
           target=root/m['targetName']
           assert target.name=='Chenyi-Studio-Setup-0.5.1-UI-x64.exe'
           h=hashlib.sha256()
@@ -90,7 +93,7 @@ jobs:
           root=pathlib.Path(os.environ['RUNNER_TEMP'])/'chenyi-check'
           root.mkdir()
           repo=os.environ['REPOSITORY']
-          for key,name,sha in [('INSTALLER_ASSET','Chenyi-Studio-Setup-0.5.1-UI-x64.exe','5e851561c0e9cff425ae92275e9b022c543925448bd5ddd288e29d19005a2cd3'),('SOURCE_ASSET','source.zip',os.environ['SOURCE_SHA']),('PREVIOUS_ASSET','previous-v051.exe','c61c4d9103a399ed17fb4a2ab98e453cffcc9c12a9935c0036fc28ace3defc70')]:
+          for key,name,sha in [('INSTALLER_ASSET','Chenyi-Studio-Setup-0.5.1-UI-x64.exe','7efd0bbfeae83b6659c13acbd85cc0e10e0df1faada5bcd50624432b5785783a'),('SOURCE_ASSET','source.zip',os.environ['SOURCE_SHA']),('PREVIOUS_ASSET','previous-v051.exe','c61c4d9103a399ed17fb4a2ab98e453cffcc9c12a9935c0036fc28ace3defc70')]:
             p=root/name
             with open(p,'wb') as f:
               subprocess.run(['gh','api',f'repos/{repo}/releases/assets/{os.environ[key]}','-H','Accept: application/octet-stream'],stdout=f,check=True)
