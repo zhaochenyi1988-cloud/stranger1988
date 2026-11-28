@@ -1,5 +1,8 @@
-name: Chenyi offline installer delivery
+name: Chenyi interface update delivery
 on:
+  push:
+    branches: [codex/chenyi-v051-offline-delivery]
+    paths: [.github/workflows/chenyi-offline-delivery.yml]
   workflow_dispatch:
 permissions:
   contents: write
@@ -33,13 +36,13 @@ jobs:
               for b in iter(lambda:f.read(1024*1024),b''):h.update(b)
             assert h.hexdigest()==sha, 'Transfer SHA-256 differs'
           manifest_file=root/'manifest.json'
-          download(803887570,manifest_file,3822,'bc3bbb63f5987b8e43ee50d44ebbad9b95da184b22e91b7da3c81eeec9198fd4')
+          download(804938267,manifest_file,4022,'1400ebe15a828c32261e4cbc421543a3738fc8105d24dd2ae51e7c1f3813ed4b')
           m=json.loads(manifest_file.read_text())
           assert m['format']=='chenyi-offline-transfer' and m['version']==1
-          assert m['releaseId']==461412058 and m['bytes']==146382998
-          assert m['sha256']=='c61c4d9103a399ed17fb4a2ab98e453cffcc9c12a9935c0036fc28ace3defc70'
+          assert m['releaseId']==461634944 and m['bytes']==146397370
+          assert m['sha256']=='5e851561c0e9cff425ae92275e9b022c543925448bd5ddd288e29d19005a2cd3'
           target=root/m['targetName']
-          assert target.name=='Chenyi-Studio-Setup-0.5.1-x64.exe'
+          assert target.name=='Chenyi-Studio-Setup-0.5.1-UI-x64.exe'
           h=hashlib.sha256()
           with open(target,'wb') as output:
             for part in m['parts']:
@@ -82,6 +85,7 @@ jobs:
           INSTALLER_ASSET: ${{ needs.assemble.outputs.installer_asset }}
           SOURCE_ASSET: ${{ needs.assemble.outputs.source_asset }}
           SOURCE_SHA: ${{ needs.assemble.outputs.source_sha }}
+          PREVIOUS_ASSET: '803874708'
         shell: pwsh
         run: |
           @'
@@ -89,7 +93,7 @@ jobs:
           root=pathlib.Path(os.environ['RUNNER_TEMP'])/'chenyi-check'
           root.mkdir()
           repo=os.environ['REPOSITORY']
-          for key,name,sha in [('INSTALLER_ASSET','Chenyi-Studio-Setup-0.5.1-x64.exe','c61c4d9103a399ed17fb4a2ab98e453cffcc9c12a9935c0036fc28ace3defc70'),('SOURCE_ASSET','source.zip',os.environ['SOURCE_SHA'])]:
+          for key,name,sha in [('INSTALLER_ASSET','Chenyi-Studio-Setup-0.5.1-UI-x64.exe','5e851561c0e9cff425ae92275e9b022c543925448bd5ddd288e29d19005a2cd3'),('SOURCE_ASSET','source.zip',os.environ['SOURCE_SHA']),('PREVIOUS_ASSET','previous-v051.exe','c61c4d9103a399ed17fb4a2ab98e453cffcc9c12a9935c0036fc28ace3defc70')]:
             p=root/name
             with open(p,'wb') as f:
               subprocess.run(['gh','api',f'repos/{repo}/releases/assets/{os.environ[key]}','-H','Accept: application/octet-stream'],stdout=f,check=True)
@@ -111,7 +115,7 @@ jobs:
         run: |
           $root = "$env:RUNNER_TEMP/chenyi-check/source/Chenyi-Studio-Desktop-0.5.1"
           New-Item -ItemType Directory -Force "$root/reports" | Out-Null
-          & pwsh -NoProfile -File "$root/ci-windows-check.ps1" -Installer "$env:RUNNER_TEMP/chenyi-check/Chenyi-Studio-Setup-0.5.1-x64.exe" *> "$root/reports/windows-console.log"
+          & pwsh -NoProfile -File "$root/ci-windows-check.ps1" -Installer "$env:RUNNER_TEMP/chenyi-check/Chenyi-Studio-Setup-0.5.1-UI-x64.exe" -PreviousInstaller "$env:RUNNER_TEMP/chenyi-check/previous-v051.exe" *> "$root/reports/windows-console.log"
           $result = $LASTEXITCODE
           Get-Content "$root/reports/windows-console.log"
           if ($result -ne 0) { throw ("Windows check failed, exit " + $result) }
@@ -124,7 +128,7 @@ jobs:
           RELEASE_TAG: ${{ needs.assemble.outputs.release_tag }}
         run: |
           $root = "$env:RUNNER_TEMP/chenyi-check/source/Chenyi-Studio-Desktop-0.5.1/reports"
-          $names = @('windows-install.json','desktop-windows-tests.json','before-reinstall.json','after-reinstall.json','desktop051.png','windows-console.log')
+          $names = @('windows-install.json','desktop-windows-tests.json','before-reinstall.json','after-reinstall.json','before-ui-upgrade.json','after-ui-upgrade.json','desktop051.png','windows-console.log')
           foreach ($name in $names) {
             $file = Join-Path $root $name
             if (Test-Path $file) {
