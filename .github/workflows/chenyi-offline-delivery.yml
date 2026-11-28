@@ -1,18 +1,130 @@
 name: Chenyi offline installer delivery
 on:
+  push:
+    branches: [codex/chenyi-v051-offline-delivery]
+    paths: [.github/workflows/chenyi-offline-delivery.yml]
   workflow_dispatch:
 permissions:
   contents: write
 jobs:
   assemble:
     runs-on: ubuntu-latest
+    outputs:
+      installer_asset: ${{ steps.assemble.outputs.installer_asset }}
+      source_asset: ${{ steps.assemble.outputs.source_asset }}
+      source_sha: ${{ steps.assemble.outputs.source_sha }}
+      release_tag: ${{ steps.assemble.outputs.release_tag }}
     steps:
-      - name: Assemble verified installer from private draft assets
+      - name: Verify private transfer and assemble complete offline installer
+        id: assemble
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
         run: |
           python3 - <<'PYCODE'
-          import os, json
-          print('Delivery configuration ready; manifest will be attached before the run is enabled.')
+          import os, json, pathlib, hashlib, subprocess, tempfile
+          repo=os.environ['REPOSITORY']
+          root=pathlib.Path(tempfile.mkdtemp(prefix='chenyi-delivery-'))
+          def api(path):
+            return json.loads(subprocess.check_output(['gh','api',f'repos/{repo}/{path}']))
+          def download(asset_id, dest, size, sha):
+            with open(dest,'wb') as f:
+              subprocess.run(['gh','api',f'repos/{repo}/releases/assets/{asset_id}','-H','Accept: application/octet-stream'],stdout=f,check=True)
+            assert dest.stat().st_size==size, 'Transfer size differs'
+            h=hashlib.sha256()
+            with open(dest,'rb') as f:
+              for b in iter(lambda:f.read(1024*1024),b''):h.update(b)
+            assert h.hexdigest()==sha, 'Transfer SHA-256 differs'
+          manifest_file=root/'manifest.json'
+          download(803864796,manifest_file,3822,'1cf70d6811de6baf9f639754e57546a8141d875e5ef5da7d9a0859adba7a6553')
+          m=json.loads(manifest_file.read_text())
+          assert m['format']=='chenyi-offline-transfer' and m['version']==1
+          assert m['releaseId']==461412058 and m['bytes']==146382998
+          assert m['sha256']=='c61c4d9103a399ed17fb4a2ab98e453cffcc9c12a9935c0036fc28ace3defc70'
+          target=root/m['targetName']
+          assert target.name=='Chenyi-Studio-Setup-0.5.1-x64.exe'
+          h=hashlib.sha256()
+          with open(target,'wb') as output:
+            for part in m['parts']:
+              p=root/part['name']
+              download(part['assetId'],p,part['bytes'],part['sha256'])
+              with open(p,'rb') as inp:
+                for b in iter(lambda:inp.read(1024*1024),b''):
+                  output.write(b);h.update(b)
+              p.unlink()
+          assert target.stat().st_size==m['bytes'] and h.hexdigest()==m['sha256']
+          release=api('releases/'+str(m['releaseId']))
+          assert release['draft'], 'Delivery must remain private draft'
+          existing=next((a for a in release['assets'] if a['name']==target.name),None)
+          if existing and (existing['size']!=m['bytes'] or existing.get('digest')!='sha256:'+m['sha256']):
+            assert existing['state']=='starter' or existing['size']==0, 'Existing complete installer differs; refuse overwrite'
+            subprocess.run(['gh','api','--method','DELETE',f'repos/{repo}/releases/assets/{existing["id"]}'],check=True)
+            existing=None
+          if not existing:
+            subprocess.run(['gh','release','upload',release['tag_name'],str(target),'--repo',repo],check=True)
+          release=api('releases/'+str(m['releaseId']))
+          assert release['draft']
+          asset=next(a for a in release['assets'] if a['name']==target.name)
+          assert asset['size']==m['bytes'] and asset.get('digest')=='sha256:'+m['sha256']
+          with open(os.environ['GITHUB_OUTPUT'],'a') as f:
+            f.write(f'installer_asset={asset["id"]}\nsource_asset={m["source"]["assetId"]}\nsource_sha={m["source"]["sha256"]}\nrelease_tag={release["tag_name"]}\n')
+          print(json.dumps({'installer_bytes':asset['size'],'sha256':m['sha256'],'private_draft':True}))
           PYCODE
+  windows-check:
+    needs: assemble
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Download verified installer and wrapper source from private draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          INSTALLER_ASSET: ${{ needs.assemble.outputs.installer_asset }}
+          SOURCE_ASSET: ${{ needs.assemble.outputs.source_asset }}
+          SOURCE_SHA: ${{ needs.assemble.outputs.source_sha }}
+        shell: pwsh
+        run: |
+          @'
+          import os, pathlib, subprocess, hashlib, zipfile
+          root=pathlib.Path(os.environ['RUNNER_TEMP'])/'chenyi-check'
+          root.mkdir()
+          repo=os.environ['REPOSITORY']
+          for key,name,sha in [('INSTALLER_ASSET','Chenyi-Studio-Setup-0.5.1-x64.exe','c61c4d9103a399ed17fb4a2ab98e453cffcc9c12a9935c0036fc28ace3defc70'),('SOURCE_ASSET','source.zip',os.environ['SOURCE_SHA'])]:
+            p=root/name
+            with open(p,'wb') as f:
+              subprocess.run(['gh','api',f'repos/{repo}/releases/assets/{os.environ[key]}','-H','Accept: application/octet-stream'],stdout=f,check=True)
+            h=hashlib.sha256()
+            with open(p,'rb') as f:
+              for b in iter(lambda:f.read(1024*1024),b''):h.update(b)
+            assert h.hexdigest()==sha
+          with zipfile.ZipFile(root/'source.zip') as z:z.extractall(root/'source')
+          '@ | python -
+          if ($LASTEXITCODE -ne 0) { throw 'Download verification failed' }
+      - name: Install developer test dependencies only
+        shell: pwsh
+        run: |
+          Set-Location "$env:RUNNER_TEMP/chenyi-check/source/Chenyi-Studio-Desktop-0.5.1"
+          npm ci --ignore-scripts --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { throw 'Dependency setup failed' }
+      - name: Test actual offline installer, Windows workflow and reinstall data retention
+        shell: pwsh
+        run: |
+          $root = "$env:RUNNER_TEMP/chenyi-check/source/Chenyi-Studio-Desktop-0.5.1"
+          & "$root/ci-windows-check.ps1" -Installer "$env:RUNNER_TEMP/chenyi-check/Chenyi-Studio-Setup-0.5.1-x64.exe"
+      - name: Preserve actual Windows results in private draft
+        if: always()
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          RELEASE_TAG: ${{ needs.assemble.outputs.release_tag }}
+        run: |
+          $root = "$env:RUNNER_TEMP/chenyi-check/source/Chenyi-Studio-Desktop-0.5.1/reports"
+          $names = @('windows-install.json','desktop-windows-tests.json','before-reinstall.json','after-reinstall.json','desktop051.png')
+          foreach ($name in $names) {
+            $file = Join-Path $root $name
+            if (Test-Path $file) { gh release upload $env:RELEASE_TAG $file --repo $env:REPOSITORY --clobber }
+          }
