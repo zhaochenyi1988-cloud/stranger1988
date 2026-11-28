@@ -1,0 +1,18 @@
+name: Chenyi offline installer delivery
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  assemble:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Assemble verified installer from private draft assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          python3 - <<'PYCODE'
+          import os, json
+          print('Delivery configuration ready; manifest will be attached before the run is enabled.')
+          PYCODE
