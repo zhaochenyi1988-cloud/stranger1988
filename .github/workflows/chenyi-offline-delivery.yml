@@ -1,8 +1,5 @@
 name: Chenyi interface update delivery
 on:
-  push:
-    branches: [codex/chenyi-v051-offline-delivery]
-    paths: [.github/workflows/chenyi-offline-delivery.yml]
   workflow_dispatch:
 permissions:
   contents: write
