@@ -36,7 +36,7 @@ jobs:
               for b in iter(lambda:f.read(1024*1024),b''):h.update(b)
             assert h.hexdigest()==sha, 'Transfer SHA-256 differs'
           manifest_file=root/'manifest.json'
-          download(803864796,manifest_file,3822,'1cf70d6811de6baf9f639754e57546a8141d875e5ef5da7d9a0859adba7a6553')
+          download(803887570,manifest_file,3822,'bc3bbb63f5987b8e43ee50d44ebbad9b95da184b22e91b7da3c81eeec9198fd4')
           m=json.loads(manifest_file.read_text())
           assert m['format']=='chenyi-offline-transfer' and m['version']==1
           assert m['releaseId']==461412058 and m['bytes']==146382998
