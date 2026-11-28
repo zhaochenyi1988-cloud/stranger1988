@@ -113,7 +113,11 @@ jobs:
         shell: pwsh
         run: |
           $root = "$env:RUNNER_TEMP/chenyi-check/source/Chenyi-Studio-Desktop-0.5.1"
-          & "$root/ci-windows-check.ps1" -Installer "$env:RUNNER_TEMP/chenyi-check/Chenyi-Studio-Setup-0.5.1-x64.exe"
+          New-Item -ItemType Directory -Force "$root/reports" | Out-Null
+          & pwsh -NoProfile -File "$root/ci-windows-check.ps1" -Installer "$env:RUNNER_TEMP/chenyi-check/Chenyi-Studio-Setup-0.5.1-x64.exe" *> "$root/reports/windows-console.log"
+          $result = $LASTEXITCODE
+          Get-Content "$root/reports/windows-console.log"
+          if ($result -ne 0) { throw ("Windows check failed, exit " + $result) }
       - name: Preserve actual Windows results in private draft
         if: always()
         shell: pwsh
@@ -123,7 +127,7 @@ jobs:
           RELEASE_TAG: ${{ needs.assemble.outputs.release_tag }}
         run: |
           $root = "$env:RUNNER_TEMP/chenyi-check/source/Chenyi-Studio-Desktop-0.5.1/reports"
-          $names = @('windows-install.json','desktop-windows-tests.json','before-reinstall.json','after-reinstall.json','desktop051.png')
+          $names = @('windows-install.json','desktop-windows-tests.json','before-reinstall.json','after-reinstall.json','desktop051.png','windows-console.log')
           foreach ($name in $names) {
             $file = Join-Path $root $name
             if (Test-Path $file) { gh release upload $env:RELEASE_TAG $file --repo $env:REPOSITORY --clobber }
